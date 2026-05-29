@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Eye, EyeOff, Mail, Lock, Dog } from "lucide-react"
+import { Eye, EyeOff, Mail, Lock, Dog, UserCog } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,6 +17,8 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [rememberMe, setRememberMe] = useState(false)
+  const [loginAsEmployee, setLoginAsEmployee] = useState(false)
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -24,7 +26,7 @@ export default function LoginPage() {
     
     await new Promise(resolve => setTimeout(resolve, 1000))
     
-    if (loginType === "staff") {
+    if (loginType === "staff" || loginAsEmployee) {
       router.push("/dashboard")
     } else {
       router.push("/acompanhamento")
@@ -35,7 +37,7 @@ export default function LoginPage() {
     setIsLoading(true)
     await new Promise(resolve => setTimeout(resolve, 1000))
     
-    if (loginType === "staff") {
+    if (loginType === "staff" || loginAsEmployee) {
       router.push("/dashboard")
     } else {
       router.push("/acompanhamento")
@@ -71,7 +73,7 @@ export default function LoginPage() {
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Funcionario / Admin
+            Funcionario
           </button>
           <button
             type="button"
@@ -146,19 +148,42 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Checkbox id="remember" />
-              <Label htmlFor="remember" className="text-sm text-muted-foreground cursor-pointer">
-                Lembrar-me
-              </Label>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Checkbox 
+                  id="remember" 
+                  checked={rememberMe}
+                  onCheckedChange={(checked) => setRememberMe(checked === true)}
+                  className="border-2 border-muted-foreground/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+                />
+                <Label htmlFor="remember" className="text-sm text-muted-foreground cursor-pointer">
+                  Lembrar-me
+                </Label>
+              </div>
+              <Link 
+                href="/recuperar-senha" 
+                className="text-sm text-primary hover:text-primary/80 transition-colors"
+              >
+                Esqueceu a senha?
+              </Link>
             </div>
-            <Link 
-              href="/recuperar-senha" 
-              className="text-sm text-primary hover:text-primary/80 transition-colors"
-            >
-              Esqueceu a senha?
-            </Link>
+
+            {loginType === "client" && (
+              <button
+                type="button"
+                onClick={() => setLoginAsEmployee(!loginAsEmployee)}
+                className={cn(
+                  "flex items-center gap-2 text-sm transition-colors",
+                  loginAsEmployee 
+                    ? "text-primary" 
+                    : "text-muted-foreground hover:text-primary"
+                )}
+              >
+                <UserCog className="w-4 h-4" />
+                <span>Logar como funcionario</span>
+              </button>
+            )}
           </div>
 
           <Button 

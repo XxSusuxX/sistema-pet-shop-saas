@@ -268,3 +268,21 @@
     transform: scale(1);
   }
 }
+
+/* Improved checkbox styling for dark mode */
+@layer components {
+  [data-slot="checkbox"] {
+    border-width: 2px !important;
+  }
+  .dark [data-slot="checkbox"] {
+    border-color: oklch(0.55 0.01 240) !important;
+    background-color: oklch(0.22 0.01 240) !important;
+  }
+  .dark [data-slot="checkbox"]:hover {
+    border-color: oklch(0.65 0.01 240) !important;
+  }
+  .dark [data-slot="checkbox"][data-state="checked"] {
+    border-color: var(--primary) !important;
+    background-color: var(--primary) !important;
+  }
+}
