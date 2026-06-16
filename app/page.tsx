@@ -278,7 +278,7 @@ export default function LoginPage() {
       </div>
 
       <p className="text-xs text-muted-foreground mt-8 animate-fade-in">
-        2024 PetFlow. Todos os direitos reservados.
+        &copy; {new Date().getFullYear()} PetFlow. Todos os direitos reservados.
       </p>
     </div>
   )
