@@ -1,9 +1,10 @@
 "use client"
 
+import { supabase } from "@/lib/supabase"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Eye, EyeOff, Mail, Lock, Dog, UserCog } from "lucide-react"
+import { Eye, EyeOff, Mail, Lock, Dog, UserCog, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,94 +14,108 @@ import { cn } from "@/lib/utils"
 export default function LoginPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
-  const [loginType, setLoginType] = useState<"staff" | "client">("staff")
+  // Iniciando por padrão como "client" conforme solicitado
+  const [loginType, setLoginType] = useState<"staff" | "client">("client")
   const [isLoading, setIsLoading] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [rememberMe, setRememberMe] = useState(false)
-  const [loginAsEmployee, setLoginAsEmployee] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    
-    if (loginType === "staff" || loginAsEmployee) {
-      router.push("/dashboard")
-    } else {
-      router.push("/acompanhamento")
+    setErrorMessage(null)
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+
+    if (error) {
+      setIsLoading(false)
+      if (error.message === "Invalid login credentials") {
+        setErrorMessage("E-mail ou senha incorretos.")
+      } else {
+        setErrorMessage(error.message)
+      }
+      return
+    }
+
+    if (data.user) {
+      if (loginType === "staff") {
+        router.push("/dashboard/staff")
+      } else {
+        router.push("/dashboard")
+      }
     }
   }
 
   const handleGoogleLogin = async () => {
-    setIsLoading(true)
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    
-    if (loginType === "staff" || loginAsEmployee) {
-      router.push("/dashboard")
-    } else {
-      router.push("/acompanhamento")
+    setErrorMessage(null)
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    })
+
+    if (error) {
+      setErrorMessage("Erro ao conectar com o Google.")
+      console.error(error)
     }
   }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background relative overflow-hidden">
+      {/* Background Decorativo */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
       </div>
 
+      {/* Logo Header */}
       <div className="flex items-center gap-3 mb-8 animate-fade-in">
         <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center">
           <Dog className="w-7 h-7 text-primary-foreground" />
         </div>
         <div>
           <h1 className="text-2xl font-bold text-foreground">PetFlow</h1>
-          <p className="text-xs text-muted-foreground">Gestao de Pet Shop</p>
+          <p className="text-xs text-muted-foreground">Gestão de Pet Shop</p>
         </div>
       </div>
 
-      <div className="w-full max-w-md glass-card rounded-2xl p-8 animate-slide-up">
-        <div className="flex gap-2 p-1 bg-secondary rounded-lg mb-8">
-          <button
-            type="button"
-            onClick={() => setLoginType("staff")}
-            className={cn(
-              "flex-1 py-2.5 px-4 rounded-md text-sm font-medium transition-all duration-200",
-              loginType === "staff"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Funcionario
-          </button>
-          <button
-            type="button"
-            onClick={() => setLoginType("client")}
-            className={cn(
-              "flex-1 py-2.5 px-4 rounded-md text-sm font-medium transition-all duration-200",
-              loginType === "client"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Cliente
-          </button>
+      {/* Card de Login */}
+      <div className="w-full max-w-md glass-card rounded-2xl p-8 animate-slide-up bg-card/50 border border-border/50 backdrop-blur-md shadow-xl">
+        
+        {/* Título decorativo fixo ou centralizado servindo como indicador */}
+        <div className="flex justify-center mb-8">
+          <div className="py-2 px-6 rounded-full text-sm font-medium bg-secondary text-foreground shadow-sm border border-border/40 selection:bg-transparent">
+            {loginType === "client" ? "Área do Cliente" : "Acesso Interno"}
+          </div>
         </div>
 
+        {/* Cabeçalho do formulário que muda dinamicamente */}
         <div className="text-center mb-6">
           <h2 className="text-xl font-semibold text-foreground">
-            {loginType === "staff" ? "Acesso Interno" : "Area do Cliente"}
+            {loginType === "client" ? "Entrar como Cliente" : "Entrar como Funcionário"}
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            {loginType === "staff" 
-              ? "Gerencie a operacao do pet shop" 
-              : "Acompanhe o status do seu pet"}
+            {loginType === "client" 
+              ? "Acompanhe o status do seu pet" 
+              : "Gerencie a operação do pet shop"}
           </p>
         </div>
 
+        {/* Alerta de Erro Visual */}
+        {errorMessage && (
+          <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm text-center">
+            {errorMessage}
+          </div>
+        )}
+
         <form onSubmit={handleLogin} className="space-y-5">
+          {/* Input Email */}
           <div className="space-y-2">
             <Label htmlFor="email" className="text-sm font-medium">
               E-mail
@@ -115,10 +130,12 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 className="pl-10 h-11 bg-secondary/50 border-border focus:bg-background transition-colors"
                 required
+                disabled={isLoading}
               />
             </div>
           </div>
 
+          {/* Input Senha */}
           <div className="space-y-2">
             <Label htmlFor="password" className="text-sm font-medium">
               Senha
@@ -133,21 +150,20 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 className="pl-10 pr-10 h-11 bg-secondary/50 border-border focus:bg-background transition-colors"
                 required
+                disabled={isLoading}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                disabled={isLoading}
               >
-                {showPassword ? (
-                  <EyeOff className="w-4 h-4" />
-                ) : (
-                  <Eye className="w-4 h-4" />
-                )}
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
+          {/* Opções Extras (Lembrar/Esqueceu/Alternar Tipo) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -156,8 +172,9 @@ export default function LoginPage() {
                   checked={rememberMe}
                   onCheckedChange={(checked) => setRememberMe(checked === true)}
                   className="border-2 border-muted-foreground/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+                  disabled={isLoading}
                 />
-                <Label htmlFor="remember" className="text-sm text-muted-foreground cursor-pointer">
+                <Label htmlFor="remember" className="text-sm text-muted-foreground cursor-pointer select-none">
                   Lembrar-me
                 </Label>
               </div>
@@ -169,26 +186,34 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            {loginType === "client" && (
-              <button
-                type="button"
-                onClick={() => setLoginAsEmployee(!loginAsEmployee)}
-                className={cn(
-                  "flex items-center gap-2 text-sm transition-colors",
-                  loginAsEmployee 
-                    ? "text-primary" 
-                    : "text-muted-foreground hover:text-primary"
-                )}
-              >
-                <UserCog className="w-4 h-4" />
-                <span>Logar como funcionario</span>
-              </button>
-            )}
+            {/* Botão Inferior de Alternância de Tipo de Conta */}
+            <button
+              type="button"
+              onClick={() => {
+                setLoginType(loginType === "client" ? "staff" : "client")
+                setErrorMessage(null)
+              }}
+              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors pt-1"
+              disabled={isLoading}
+            >
+              {loginType === "client" ? (
+                <>
+                  <UserCog className="w-4 h-4" />
+                  <span>Logar como funcionário</span>
+                </>
+              ) : (
+                <>
+                  <User className="w-4 h-4" />
+                  <span>Logar como cliente</span>
+                </>
+              )}
+            </button>
           </div>
 
+          {/* Botão Submit */}
           <Button 
             type="submit" 
-            className="w-full h-11 font-medium transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+            className="w-full h-11 font-medium transition-all duration-200 hover:scale-[1.01] active:scale-[0.99]"
             disabled={isLoading}
           >
             {isLoading ? (
@@ -202,6 +227,7 @@ export default function LoginPage() {
           </Button>
         </form>
 
+        {/* Divisor */}
         <div className="relative my-6">
           <div className="absolute inset-0 flex items-center">
             <div className="w-full border-t border-border" />
@@ -211,10 +237,11 @@ export default function LoginPage() {
           </div>
         </div>
 
+        {/* Login Social */}
         <Button
           type="button"
           variant="outline"
-          className="w-full h-11 font-medium transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+          className="w-full h-11 font-medium transition-all duration-200 hover:scale-[1.01] active:scale-[0.99]"
           onClick={handleGoogleLogin}
           disabled={isLoading}
         >
@@ -239,9 +266,10 @@ export default function LoginPage() {
           Google
         </Button>
 
+        {/* Link de Cadastro - Só renderiza se for a visualização do Cliente */}
         {loginType === "client" && (
           <p className="text-center text-sm text-muted-foreground mt-6">
-            Nao tem conta?{" "}
+            Não tem conta?{" "}
             <Link href="/cadastro" className="text-primary hover:text-primary/80 font-medium transition-colors">
               Cadastre-se
             </Link>
