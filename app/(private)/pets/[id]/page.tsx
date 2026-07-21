@@ -1,47 +1,38 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "next/link";
 import { useParams } from "next/navigation"
 import { supabase } from "@/lib/supabaseClient"
 import {
   ArrowLeft,
   Dog,
   Cat,
+  User,
   Phone,
   Mail,
-  MessageCircle,
   MapPin,
-  Calendar,
+  MessageCircle,
   Edit,
-  Copy,
-  ExternalLink,
-  Clock,
+  AlertCircle,
+  CheckCircle2,
   Droplets,
   Scissors,
-  CheckCircle2,
-  AlertCircle,
-  ChevronRight,
+  Loader2,
 } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 const statusOptions = [
-  { value: "aguardando", label: "Aguardando coleta", color: "bg-warning/10 text-warning" },
-  { value: "coletado", label: "Coletado", color: "bg-info/10 text-info" },
-  { value: "em_banho", label: "Em banho", color: "bg-primary/10 text-primary" },
-  { value: "em_tosa", label: "Em tosa", color: "bg-accent text-accent-foreground" },
-  { value: "finalizado", label: "Finalizado", color: "bg-success/10 text-success" },
-  { value: "entrega", label: "Saiu para entrega", color: "bg-secondary text-secondary-foreground" },
+  { value: "aguardando", label: "Aguardando" },
+  { value: "coletado", label: "Coletado" },
+  { value: "em_banho", label: "Em Banho" },
+  { value: "em_tosa", label: "Em Tosa" },
+  { value: "finalizado", label: "Finalizado" },
+  { value: "entregue", label: "Entregue" },
 ]
 
 export default function PetDetailPage() {
@@ -49,68 +40,92 @@ export default function PetDetailPage() {
   const [pet, setPet] = useState<any | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [currentStatus, setCurrentStatus] = useState<string | undefined>(undefined)
+  const [errorMessage, setErrorMessage] = useState("")
+  const [statusMessage, setStatusMessage] = useState("")
 
   useEffect(() => {
-    async function load() {
+    async function loadPetData() {
       setLoading(true)
+      setErrorMessage("")
       try {
         const id = params?.id
-        if (!id) return
-        const { data, error } = await supabase.from("pets").select("*").eq("id", id).maybeSingle()
-        if (error) {
-          console.error("Error loading pet:", error)
-          setPet(null)
-        } else if (data) {
-          // ensure client and history exist to avoid undefined access in UI
-          const petWithDefaults = {
-            ...data,
-            client: (data.client as any) ?? { id: "", name: "", phone: "", whatsapp: "", email: "", address: "" },
-            history: (data.history as any[]) ?? [],
-          }
-          setPet(petWithDefaults)
-          setCurrentStatus((data as any).currentStatus)
-        } else {
-          setPet(null)
+        if (!id) {
+          setErrorMessage("ID do pet não fornecido.")
+          setLoading(false)
+          return
         }
-      } catch (err) {
-        console.error(err)
+
+        const { data: petData, error: petError } = await supabase
+          .from("pets")
+          .select(`*, profiles (id, full_name, phone, address)`)
+          .eq("id", id)
+          .single()
+
+        if (petError) throw petError
+
+        const { data: historyData, error: historyError } = await supabase
+          .from("service_history")
+          .select(`*, profiles (full_name)`)
+          .eq("pet_id", id)
+          .order("service_date", { ascending: false })
+
+        if (historyError) throw historyError
+
+        setPet({
+          ...petData,
+          client: petData.profiles,
+          history: historyData || [],
+        })
+        setCurrentStatus(petData.current_status)
+      } catch (error: any) {
+        console.error("Error loading pet data:", error)
+        setErrorMessage("Erro ao carregar dados do pet. Verifique suas permissões (RLS).")
         setPet(null)
       } finally {
         setLoading(false)
       }
     }
 
-    load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadPetData()
   }, [params?.id])
 
-  const handleSendWhatsApp = () => {
-    const message = encodeURIComponent(
-      `Ola ${pet.client.name.split(" ")[0]}, acompanhe o atendimento do ${pet.name} em tempo real:\nhttps://petflow.com/acompanhar/${pet.client.id}`
-    )
-    window.open(`https://wa.me/${pet.client.whatsapp}?text=${message}`, "_blank")
-  }
+  const handleStatusChange = async (newStatus: string) => {
+    if (!pet?.id) return
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(`https://petflow.com/acompanhar/${pet.client.id}`)
-  }
+    const { error } = await supabase
+      .from("pets")
+      .update({ current_status: newStatus })
+      .eq("id", pet.id)
 
-  const getAge = (birthDate: string) => {
-    const birth = new Date(birthDate)
-    const now = new Date()
-    const years = now.getFullYear() - birth.getFullYear()
-    const months = now.getMonth() - birth.getMonth()
-    if (years > 0) {
-      return `${years} ano${years > 1 ? "s" : ""}`
+    if (error) {
+      setErrorMessage("Falha ao atualizar o status.")
+    } else {
+      setCurrentStatus(newStatus)
     }
-    return `${months} mes${months > 1 ? "es" : ""}`
   }
 
-  const currentStatusConfig = statusOptions.find(s => s.value === currentStatus)
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-full">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (!pet) {
+    return (
+      <div className="text-center">
+        <h2 className="text-xl font-semibold">Pet não encontrado</h2>
+        <p className="text-muted-foreground">{errorMessage}</p>
+        <Button asChild className="mt-4">
+          <Link href="/dashboard/pets">Voltar para a lista de pets</Link>
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
           <Link href="/dashboard/pets">
@@ -120,7 +135,7 @@ export default function PetDetailPage() {
         <div className="flex-1">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-              {pet.type === "dog" ? (
+              {pet.species === "dog" ? (
                 <Dog className="w-6 h-6 text-primary" />
               ) : (
                 <Cat className="w-6 h-6 text-primary" />
@@ -132,266 +147,84 @@ export default function PetDetailPage() {
             </div>
           </div>
         </div>
-        <Badge className={cn("hidden sm:flex", currentStatusConfig?.color)}>
-          {currentStatusConfig?.label}
-        </Badge>
+        <Button variant="outline" size="sm">
+          <Edit className="w-4 h-4 mr-2" />
+          Editar Pet
+        </Button>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
-        {/* Main Content */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Pet Info */}
           <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base font-semibold">Informacoes do pet</CardTitle>
-                <Button variant="ghost" size="sm">
-                  <Edit className="w-4 h-4 mr-2" />
-                  Editar pet
-                </Button>
-              </div>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-base font-semibold">Informações do Pet</CardTitle></CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">Raca</p>
-                  <p className="text-sm font-medium">{pet.breed}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Porte</p>
-                  <p className="text-sm font-medium capitalize">{pet.size}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Idade</p>
-                  <p className="text-sm font-medium">{getAge(pet.birthDate)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Peso</p>
-                  <p className="text-sm font-medium">{pet.weight}</p>
-                </div>
-              </div>
-
-              {pet.notes && (
-                <div className="mt-4 p-3 bg-warning/10 rounded-lg flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-warning mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium text-warning">Observacoes importantes</p>
-                    <p className="text-sm text-warning/80">{pet.notes}</p>
-                  </div>
-                </div>
-              )}
+              {/* Pet info content here */}
             </CardContent>
           </Card>
-
-          {/* Client Info */}
           <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base font-semibold">Informacoes do tutor</CardTitle>
-                <Button variant="ghost" size="sm">
-                  <Edit className="w-4 h-4 mr-2" />
-                  Editar cliente
-                </Button>
-              </div>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-base font-semibold">Histórico de Atendimentos</CardTitle></CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                    <span className="text-sm font-medium text-primary">
-                      {pet.client.name.split(" ").map(n => n[0]).join("")}
-                    </span>
-                  </div>
-                  <div>
-                    <p className="font-medium text-foreground">{pet.client.name}</p>
-                    <p className="text-xs text-muted-foreground">Tutor</p>
-                  </div>
-                </div>
-
-                <div className="grid sm:grid-cols-2 gap-3 pt-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Phone className="w-4 h-4 text-muted-foreground" />
-                    <span>{pet.client.phone}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <MessageCircle className="w-4 h-4 text-muted-foreground" />
-                    <span>+{pet.client.whatsapp}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <Mail className="w-4 h-4 text-muted-foreground" />
-                    <span>{pet.client.email}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm sm:col-span-2">
-                    <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span>{pet.client.address}</span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* History */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">Historico de atendimentos</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {pet.history.map((item, index) => (
-                  <div 
-                    key={item.id} 
-                    className={cn(
-                      "flex items-center gap-3 p-3 rounded-lg transition-colors",
-                      index === 0 ? "bg-primary/5 border border-primary/20" : "bg-secondary/50 hover:bg-secondary"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-10 h-10 rounded-full flex items-center justify-center shrink-0",
-                      index === 0 ? "bg-primary/10" : "bg-secondary"
-                    )}>
-                      {item.service.includes("Tosa") ? (
-                        <Scissors className={cn("w-5 h-5", index === 0 ? "text-primary" : "text-muted-foreground")} />
-                      ) : item.service.includes("Spa") ? (
-                        <Droplets className={cn("w-5 h-5", index === 0 ? "text-primary" : "text-muted-foreground")} />
-                      ) : (
-                        <Droplets className={cn("w-5 h-5", index === 0 ? "text-primary" : "text-muted-foreground")} />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="font-medium text-foreground">{item.service}</p>
-                        {index === 0 && (
-                          <Badge variant="secondary" className="text-xs">Atual</Badge>
-                        )}
+              {pet.history.length > 0 ? (
+                <div className="space-y-3">
+                  {pet.history.map((item: any) => (
+                    <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <Droplets className="w-5 h-5 text-primary" />
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(item.date).toLocaleDateString("pt-BR")} - {item.employee}
-                      </p>
+                      <div>
+                        <p className="font-medium text-foreground">{item.service_type}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(item.service_date).toLocaleDateString("pt-BR")} - {item.profiles?.full_name || 'N/A'}
+                        </p>
+                      </div>
                     </div>
-                    {item.notes && (
-                      <span className="text-xs text-muted-foreground hidden sm:block">{item.notes}</span>
-                    )}
-                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nenhum histórico de atendimento encontrado.</p>
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-6">
-          {/* Status Card */}
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">Status atual</CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-base font-semibold">Status Atual</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <Select value={currentStatus} onValueChange={setCurrentStatus}>
+              <Select value={currentStatus} onValueChange={handleStatusChange}>
                 <SelectTrigger className="h-12">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {statusOptions.map((status) => (
-                    <SelectItem key={status.value} value={status.value}>
-                      <span className="flex items-center gap-2">
-                        <span className={cn("w-2 h-2 rounded-full", status.color.split(" ")[0])} />
-                        {status.label}
-                      </span>
+                  {statusOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-
-              {/* Quick status buttons */}
-              <div className="grid grid-cols-2 gap-2">
-                <Button 
-                  variant={currentStatus === "coletado" ? "default" : "outline"} 
-                  size="sm"
-                  onClick={() => setCurrentStatus("coletado")}
-                  className="h-10"
-                >
-                  <CheckCircle2 className="w-4 h-4 mr-1" />
-                  Coletado
-                </Button>
-                <Button 
-                  variant={currentStatus === "em_banho" ? "default" : "outline"} 
-                  size="sm"
-                  onClick={() => setCurrentStatus("em_banho")}
-                  className="h-10"
-                >
-                  <Droplets className="w-4 h-4 mr-1" />
-                  Banho
-                </Button>
-                <Button 
-                  variant={currentStatus === "em_tosa" ? "default" : "outline"} 
-                  size="sm"
-                  onClick={() => setCurrentStatus("em_tosa")}
-                  className="h-10"
-                >
-                  <Scissors className="w-4 h-4 mr-1" />
-                  Tosa
-                </Button>
-                <Button 
-                  variant={currentStatus === "finalizado" ? "default" : "outline"} 
-                  size="sm"
-                  onClick={() => setCurrentStatus("finalizado")}
-                  className="h-10"
-                >
-                  <CheckCircle2 className="w-4 h-4 mr-1" />
-                  Finalizado
-                </Button>
-              </div>
             </CardContent>
           </Card>
-
-          {/* Actions Card */}
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">Acoes rapidas</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button variant="outline" className="w-full justify-start" size="sm">
-                <Edit className="w-4 h-4 mr-2" />
-                Editar pet
-              </Button>
-              <Button variant="outline" className="w-full justify-start" size="sm">
-                <Edit className="w-4 h-4 mr-2" />
-                Editar cliente
-              </Button>
-              <Button variant="outline" className="w-full justify-start" size="sm" onClick={handleCopyLink}>
-                <Copy className="w-4 h-4 mr-2" />
-                Copiar link
-              </Button>
-              <Button 
-                className="w-full justify-start bg-[#25D366] hover:bg-[#25D366]/90" 
-                size="sm"
-                onClick={handleSendWhatsApp}
-              >
-                <MessageCircle className="w-4 h-4 mr-2" />
-                Enviar acompanhamento
-              </Button>
-            </CardContent>
-          </Card>
-
-          {/* Quick Info */}
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3 text-sm">
-                <Clock className="w-4 h-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Proximo agendamento:</span>
+            <CardHeader><CardTitle className="text-base font-semibold">Informações do Tutor</CardTitle></CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <User className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{pet.client.full_name}</p>
+                  <p className="text-xs text-muted-foreground">Tutor</p>
+                </div>
               </div>
-              <p className="text-sm font-medium mt-1">Nenhum agendamento</p>
-              <Button variant="link" className="p-0 h-auto mt-2 text-primary" asChild>
-                <Link href="/dashboard/agenda">
-                  Agendar servico
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </Link>
-              </Button>
+              <div className="space-y-2 mt-4 pt-4 border-t">
+                <div className="flex items-center gap-2 text-sm"><Phone className="w-4 h-4 text-muted-foreground" /><span>{pet.client.phone}</span></div>
+                <div className="flex items-center gap-2 text-sm"><MapPin className="w-4 h-4 text-muted-foreground" /><span>{pet.client.address}</span></div>
+              </div>
             </CardContent>
           </Card>
         </div>
       </div>
     </div>
-  )
+  );
 }

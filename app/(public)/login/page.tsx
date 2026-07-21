@@ -1,4 +1,4 @@
-﻿"use client"
+﻿﻿"use client"
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -80,7 +80,7 @@ export default function LoginPage() {
 
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("full_name, phone, address")
+      .select("full_name, phone, address, role, pet_shop_id") // Fetch role and pet_shop_id
       .eq("id", user.id)
       .maybeSingle()
 
@@ -89,6 +89,7 @@ export default function LoginPage() {
       return
     }
 
+    // If profile is incomplete or doesn't exist, prompt for completion
     if (!profile || !profile.phone || !profile.address) {
       setProfileName(profile?.full_name || user.user_metadata?.full_name || user.email?.split("@")[0] || "")
       setProfilePhone(profile?.phone || "")
@@ -99,7 +100,9 @@ export default function LoginPage() {
     }
 
     window.localStorage.removeItem("authRedirect")
-    router.push(redirectTo)
+    // Determine redirect based on actual role from profile
+    const actualRedirectPath = (profile.role === 'client') ? PETS_PATH : STAFF_PATH;
+    router.push(actualRedirectPath)
   }
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -131,14 +134,14 @@ export default function LoginPage() {
     setErrorMessage("")
     setStatusMessage("Redirecionando para o Google...")
     setIsLoading(true)
-
+    
     const desired = getRedirectPath(loginType, loginAsEmployee)
     window.localStorage.setItem("authRedirect", desired)
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/login`,
+        redirectTo: `${window.location.origin}/login`, // Supabase will redirect back here
       },
     })
 
@@ -150,7 +153,7 @@ export default function LoginPage() {
     }
 
     if (data?.url) {
-      window.location.href = data.url
+      window.location.href = data.url // Redirect to Google for authentication
     }
   }
 
@@ -159,14 +162,12 @@ export default function LoginPage() {
     setIsLoading(true)
     setErrorMessage("")
     setStatusMessage("Salvando perfil...")
-
     if (!pendingUserId) {
       setErrorMessage("Não foi possível identificar o usuário.")
       setIsLoading(false)
       setStatusMessage("")
       return
     }
-
     if (!profilePhone.trim() || !profileAddress.trim()) {
       setErrorMessage("Telefone e endereço são obrigatórios.")
       setIsLoading(false)
@@ -179,7 +180,7 @@ export default function LoginPage() {
       full_name: profileName,
       phone: profilePhone,
       address: profileAddress,
-      role: "client",
+      role: "client", // Default role for self-completion
     })
 
     setIsLoading(false)
@@ -193,7 +194,6 @@ export default function LoginPage() {
     window.localStorage.removeItem("authRedirect")
     router.push(redirectTo)
   }
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background relative overflow-hidden">
       <div className="absolute inset-0 overflow-hidden pointer-events-none">

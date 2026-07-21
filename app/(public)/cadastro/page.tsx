@@ -2,23 +2,16 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
-import {
-  Eye,
-  EyeOff,
-  Mail,
-  Lock,
-  Phone,
-  MapPin,
-  User,
-  Loader2,
-} from "lucide-react"
+import { Eye, EyeOff, Mail, Lock, Dog, Globe, Link, Loader2, MapPin, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { supabase } from "@/lib/supabaseClient"
+import { cn } from "@/lib/utils"
 
-const REDIRECT_PATH = "/dashboard/pets"
+const REDIRECT_PATH = "/onboarding/associate-pet-shop" // Redireciona para a associação de pet shop após o cadastro
 
 export default function CadastroPage() {
   const router = useRouter()
@@ -47,7 +40,7 @@ export default function CadastroPage() {
     event.preventDefault()
     setIsLoading(true)
     setErrorMessage("")
-    setStatusMessage("Criando conta...")
+    setStatusMessage("Registrando pet...")
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -57,9 +50,9 @@ export default function CadastroPage() {
           full_name: fullName,
           phone,
           address,
-          role: "client",
+          role: "client", // Default role for new signups
         },
-        emailRedirectTo: `${window.location.origin}/login`,
+        emailRedirectTo: `${window.location.origin}/login`, // Redireciona para o login após confirmação de e-mail
       },
     })
 
@@ -77,6 +70,7 @@ export default function CadastroPage() {
       return
     }
 
+    // If session exists, profile should be created/updated directly
     if (data.session) {
       const { error: profileError } = await supabase.from("profiles").upsert({
         id: user.id,
@@ -94,6 +88,7 @@ export default function CadastroPage() {
         return
       }
     } else {
+      // If no session (email confirmation required), use API route to create profile
       try {
         const res = await fetch("/api/create-profile", {
           method: "POST",
@@ -101,8 +96,8 @@ export default function CadastroPage() {
           body: JSON.stringify({
             id: user.id,
             full_name: fullName,
-            phone,
-            address,
+            phone: phone,
+            address: address,
             role: "client",
           }),
         })
@@ -130,44 +125,45 @@ export default function CadastroPage() {
       return
     }
 
+    setStatusMessage("Conta criada com sucesso! Redirecionando...");
     router.push(REDIRECT_PATH)
+    setIsLoading(false)
   }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background relative overflow-hidden">
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
+        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl animate-blob-1" />
+        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl animate-blob-2" />
       </div>
 
       <div className="flex items-center gap-3 mb-8 animate-fade-in">
         <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center">
-          <User className="w-7 h-7 text-primary-foreground" />
+          <Dog className="w-7 h-7 text-primary-foreground" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Cadastro</h1>
-          <p className="text-xs text-muted-foreground">Crie sua conta para cadastrar pets e acompanhar serviços.</p>
+          <h1 className="text-2xl font-bold text-foreground">Criar conta</h1>
+          <p className="text-xs text-muted-foreground">
+            Cadastre-se para gerenciar seu pet shop ou seus pets
+          </p>
         </div>
       </div>
 
-      <div className="w-full max-w-md glass-card rounded-2xl p-8 animate-slide-up">
+      <Card className="w-full max-w-md glass-card rounded-2xl p-8 animate-slide-up">
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="fullName" className="text-sm font-medium">
               Nome completo
             </Label>
-            <div className="relative">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                id="fullName"
-                type="text"
-                placeholder="Seu nome completo"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="pl-10 h-11 bg-secondary/50 border-border focus:bg-background transition-colors"
-                required
-              />
-            </div>
+            <Input
+              id="fullName"
+              type="text"
+              placeholder="Seu nome completo"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="h-11 bg-secondary/50 border-border focus:bg-background transition-colors"
+              required
+            />
           </div>
 
           <div className="space-y-2">
@@ -233,7 +229,7 @@ export default function CadastroPage() {
               <Input
                 id="password"
                 type={showPassword ? "text" : "password"}
-                placeholder="Crie uma senha segura"
+                placeholder="********"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pl-10 pr-10 h-11 bg-secondary/50 border-border focus:bg-background transition-colors"
@@ -253,8 +249,21 @@ export default function CadastroPage() {
             </div>
           </div>
 
-          {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
-          {statusMessage ? <p className="text-sm text-primary">{statusMessage}</p> : null}
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="terms"
+              className="border-2 border-muted-foreground/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+            />
+            <Label htmlFor="terms" className="text-sm text-muted-foreground cursor-pointer">
+              Eu concordo com os{" "}
+              <Link href="/termos" className="text-primary hover:text-primary/80 font-medium transition-colors">
+                Termos de Serviço
+              </Link>
+            </Label>
+          </div>
+
+          {errorMessage ? <p className="text-sm text-destructive mt-4">{errorMessage}</p> : null}
+          {statusMessage ? <p className="text-sm text-primary mt-4">{statusMessage}</p> : null}
 
           <Button
             type="submit"
@@ -272,13 +281,33 @@ export default function CadastroPage() {
           </Button>
         </form>
 
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center text-xs">
+            <span className="px-3 bg-card text-muted-foreground">ou continue com</span>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full h-11 font-medium transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+          // onClick={handleGoogleLogin} // Implementar Google Login se necessário
+          disabled={isLoading}
+        >
+          <Globe className="w-5 h-5 mr-2" />
+          Google
+        </Button>
+
         <p className="text-center text-sm text-muted-foreground mt-6">
-          Já tem conta?{" "}
+          Já tem uma conta?{" "}
           <Link href="/login" className="text-primary hover:text-primary/80 font-medium transition-colors">
             Entrar
           </Link>
         </p>
-      </div>
+      </Card>
 
       <p className="text-xs text-muted-foreground mt-8 animate-fade-in">
         2026 PetFlow. Todos os direitos reservados.
