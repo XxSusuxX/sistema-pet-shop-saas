@@ -27,7 +27,7 @@ export default function LoginPage() {
     await new Promise(resolve => setTimeout(resolve, 1000))
     
     if (loginType === "staff" || loginAsEmployee) {
-      router.push("/dashboard")
+      router.push("/panel-admin/dashboard/page")
     } else {
       router.push("/acompanhamento")
     }
